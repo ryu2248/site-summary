@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>URL Digest — リンク要約ツール</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;900&family=Noto+Sans+JP:wght@400;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --accent: #FF5C00;
+    --bg: #070707;
+    --surface: #0f0f0f;
+    --border: #1e1e1e;
+    --text: #e8e8e8;
+    --muted: #555;
+  }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Noto Sans JP', sans-serif;
+    min-height: 100vh;
+    padding: 52px 20px 80px;
+    line-height: 1.6;
+  }
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(255,92,0,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,92,0,0.03) 1px, transparent 1px);
+    background-size: 48px 48px;
+    pointer-events: none;
+    z-index: 0;
+  }
+  .wrap { max-width: 700px; margin: 0 auto; position: relative; z-index: 1; }
+
+.badge {
+display: inline-flex; align-items: center; gap: 6px;
+background: var(–accent); color: #000;
+font-size: 10px; font-weight: 800; letter-spacing: 0.18em;
+padding: 4px 12px; border-radius: 3px; text-transform: uppercase;
+margin-bottom: 16px;
+}
+h1 {
+font-family: ‘Playfair Display’, serif;
+font-size: clamp(30px, 6vw, 52px);
+font-weight: 900; line-height: 1.1; letter-spacing: -0.02em;
+margin-bottom: 10px;
+}
+h1 span { color: var(–accent); }
+.sub { font-size: 13px; color: var(–muted); margin-bottom: 36px; }
+
+.panel {
+background: var(–surface);
+border: 1px solid var(–border);
+border-radius: 14px;
+padding: 18px 20px;
+margin-bottom: 14px;
+}
+.panel-label {
+font-size: 10px; font-weight: 700; letter-spacing: 0.14em;
+text-transform: uppercase; color: var(–muted); margin-bottom: 10px;
+}
+.input-row { display: flex; gap: 8px; }
+
+input[type=“password”], input[type=“url”] {
+flex: 1;
+background: #141414; border: 1px solid #252525; border-radius: 9px;
+padding: 10px 14px; color: var(–text);
+font-family: ‘JetBrains Mono’, monospace; font-size: 13px;
+outline: none; transition: border-color 0.2s; min-width: 0;
+}
+input:focus { border-color: var(–accent); }
+input::placeholder { color: #333; }
+
+.btn {
+background: var(–accent); border: none; border-radius: 9px;
+color: #000; font-weight: 800; font-size: 13px;
+padding: 10px 20px; cursor: pointer; white-space: nowrap;
+letter-spacing: 0.04em; transition: opacity 0.15s, transform 0.1s;
+flex-shrink: 0;
+}
+.btn:hover { opacity: 0.88; }
+.btn:active { transform: scale(0.97); }
+.btn:disabled { background: #1c1c1c; color: #3a3a3a; cursor: not-allowed; transform: none; opacity: 1; }
+
+.btn-ghost {
+background: none; border: 1px solid #2a2a2a; border-radius: 7px;
+color: #555; font-size: 11px; padding: 5px 12px; cursor: pointer;
+transition: border-color 0.15s, color 0.15s;
+}
+.btn-ghost:hover { border-color: #444; color: #888; }
+
+.key-saved { display: flex; align-items: center; justify-content: space-between; }
+.key-preview { font-family: ‘JetBrains Mono’, monospace; font-size: 13px; color: #4caf70; }
+.key-hint { font-size: 11px; color: #333; margin-top: 8px; }
+.key-hint a { color: var(–accent); text-decoration: none; }
+.key-hint a:hover { text-decoration: underline; }
+
+.error-msg {
+font-size: 12px; color: #f05050; margin-top: 8px;
+padding: 8px 12px; background: rgba(240,80,80,0.07);
+border-left: 2px solid #f05050; border-radius: 4px; display: none;
+}
+.error-msg.show { display: block; }
+
+#status {
+font-size: 12px; color: var(–muted); margin-top: 8px;
+font-family: ‘JetBrains Mono’, monospace; display: none;
+}
+#status.show { display: block; }
+
+.spinner {
+width: 13px; height: 13px; border: 2px solid #333;
+border-top-color: var(–accent); border-radius: 50%;
+animation: spin 0.65s linear infinite;
+display: inline-block; vertical-align: middle; margin-right: 6px;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+#results-header {
+display: none; font-size: 10px; color: #2e2e2e;
+letter-spacing: 0.14em; text-transform: uppercase; font-weight: 700;
+margin: 36px 0 14px;
+}
+#results-header.show { display: block; }
+#results { display: flex; flex-direction: column; gap: 12px; }
+
+.card {
+background: var(–surface); border: 1px solid var(–border);
+border-radius: 14px; padding: 20px 22px;
+transition: border-color 0.2s;
+animation: fadeIn 0.35s ease;
+}
+.card:hover { border-color: #333; }
+@keyframes fadeIn { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:none; } }
+
+.card-top { display: flex; gap: 14px; align-items: flex-start; }
+.card-emoji { font-size: 30px; line-height: 1; flex-shrink: 0; margin-top: 2px; }
+.card-body { flex: 1; min-width: 0; }
+.card-title {
+font-family: ‘Playfair Display’, serif; font-size: 16px;
+font-weight: 700; color: #fff; line-height: 1.35; margin-bottom: 3px;
+}
+.card-url {
+display: block; font-family: ‘JetBrains Mono’, monospace;
+font-size: 11px; color: var(–accent); text-decoration: none;
+white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 6px;
+}
+.card-url:hover { text-decoration: underline; }
+.card-desc { font-size: 13px; color: #777; line-height: 1.55; }
+.card-remove {
+background: none; border: none; color: #2e2e2e; font-size: 20px;
+line-height: 1; cursor: pointer; flex-shrink: 0; transition: color 0.15s; padding: 0 2px;
+}
+.card-remove:hover { color: #888; }
+
+.card-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.tag {
+background: #161616; border: 1px solid #232323;
+border-radius: 20px; padding: 3px 10px; font-size: 11px; color: #666;
+}
+
+.summary-toggle {
+background: none; border: none; color: var(–accent); font-size: 12px;
+cursor: pointer; padding: 0; margin-top: 11px;
+display: flex; align-items: center; gap: 4px;
+font-family: ‘Noto Sans JP’, sans-serif; opacity: 0.8; transition: opacity 0.15s;
+}
+.summary-toggle:hover { opacity: 1; }
+.card-summary {
+display: none; margin-top: 12px; font-size: 13.5px; color: #bbb;
+line-height: 1.85; border-left: 2px solid var(–accent); padding-left: 14px;
+}
+.card-summary.open { display: block; }
+
+#empty { text-align: center; color: #1e1e1e; margin-top: 64px; line-height: 2.2; font-size: 13px; }
+#empty .icon { font-size: 44px; display: block; margin-bottom: 8px; }
+
+footer { text-align: center; font-size: 11px; color: #222; margin-top: 64px; letter-spacing: 0.06em; }
+</style>
+
+</head>
+<body>
+<div class="wrap">
+  <div class="badge">✦ URL Digest</div>
+  <h1>リンクを貼るだけ。<br><span>瞬時に要約。</span></h1>
+  <p class="sub">URLを入力するとページを取得し、Gemini AIがタイトル・要約・タグを自動生成します</p>
+
+  <!-- API Key Panel (hidden if HARDCODED_API_KEY is set) -->
+
+  <div class="panel" id="key-panel">
+    <div class="panel-label" id="key-label">🔑 Gemini API キー</div>
+    <div id="key-input-area">
+      <div class="input-row">
+        <input type="password" id="api-key-input" placeholder="AIza..." autocomplete="off" />
+        <button class="btn" id="save-key-btn" onclick="saveKey()">保存</button>
+      </div>
+      <p class="key-hint">
+        <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener">Google AI Studio</a>
+        で無料取得できます（クレカ不要・1日1,500リクエスト）
+      </p>
+    </div>
+    <div id="key-saved-area" class="key-saved" style="display:none">
+      <span class="key-preview" id="key-preview"></span>
+      <button class="btn-ghost" onclick="resetKey()">変更</button>
+    </div>
+  </div>
+
+  <!-- URL Panel -->
+
+  <div class="panel" id="url-panel">
+    <div class="panel-label">🔗 URLを入力</div>
+    <div class="input-row">
+      <input type="url" id="url-input" placeholder="https://example.com" />
+      <button class="btn" id="analyze-btn" onclick="analyze()">解析 →</button>
+    </div>
+    <div class="error-msg" id="error-msg"></div>
+    <div id="status"></div>
+  </div>
+
+  <div id="results-header">— 解析済み <span id="count">0</span> 件</div>
+  <div id="results"></div>
+  <div id="empty"><span class="icon">🔗</span>URLを入力してください</div>
+
+  <footer>Powered by Google Gemini 1.5 Flash · APIキーはブラウザ内のみで使用されます</footer>
+</div>
+
+<script>
+// ============================================================
+//  ★ ここにAPIキーを貼り付けると入力フォームが非表示になります
+// ============================================================
+const HARDCODED_API_KEY = '';   // 例: 'AIzaSyXXXXXXXXXXXXXXXXXXXXXXXXX'
+// ============================================================
+
+let apiKey = HARDCODED_API_KEY.trim();
+
+// 起動時：APIキーが埋め込み済みならキー入力パネルを非表示にしてURLバーを有効化
+(function init() {
+  const urlPanel = document.getElementById('url-panel');
+  const keyPanel = document.getElementById('key-panel');
+
+  if (apiKey) {
+    // キー埋め込み済み → キーパネル非表示、URLバーを即有効化
+    keyPanel.style.display = 'none';
+    urlPanel.style.opacity = '1';
+    urlPanel.style.pointerEvents = 'auto';
+    document.getElementById('url-input').focus();
+    document.getElementById('empty').querySelector('.icon').textContent = '🔗';
+    document.getElementById('empty').childNodes[1].textContent = 'URLを入力してください';
+  } else {
+    // キー未設定 → URLバーを無効化（キー入力を促す）
+    urlPanel.style.opacity = '0.35';
+    urlPanel.style.pointerEvents = 'none';
+  }
+})();
+
+// ── API Key (手動入力モード) ──
+function saveKey() {
+  const val = document.getElementById('api-key-input').value.trim();
+  if (!val) return;
+  apiKey = val;
+  document.getElementById('key-input-area').style.display = 'none';
+  document.getElementById('key-saved-area').style.display = 'flex';
+  document.getElementById('key-preview').textContent = val.slice(0, 8) + '••••••••••••';
+  document.getElementById('key-label').textContent = '✅ APIキー設定済み';
+  const urlPanel = document.getElementById('url-panel');
+  urlPanel.style.opacity = '1';
+  urlPanel.style.pointerEvents = 'auto';
+  document.getElementById('url-input').focus();
+}
+
+function resetKey() {
+  if (HARDCODED_API_KEY.trim()) return; // 埋め込みキーは変更不可
+  apiKey = '';
+  document.getElementById('api-key-input').value = '';
+  document.getElementById('key-input-area').style.display = 'block';
+  document.getElementById('key-saved-area').style.display = 'none';
+  document.getElementById('key-label').textContent = '🔑 Gemini API キー';
+  const urlPanel = document.getElementById('url-panel');
+  urlPanel.style.opacity = '0.35';
+  urlPanel.style.pointerEvents = 'none';
+}
+
+document.getElementById('api-key-input').addEventListener('keydown', e => { if (e.key === 'Enter') saveKey(); });
+document.getElementById('url-input').addEventListener('keydown', e => { if (e.key === 'Enter') analyze(); });
+
+// ── Fetch page via CORS proxy ──
+async function fetchPage(url) {
+  setStatus('ページを取得中…');
+  const proxies = [
+    `https://api.allorigins.win/get?url=${encodeURIComponent(url)}`,
+    `https://corsproxy.io/?${encodeURIComponent(url)}`,
+  ];
+  for (const proxy of proxies) {
+    try {
+      const res = await fetch(proxy, { signal: AbortSignal.timeout(12000) });
+      if (!res.ok) continue;
+      const data = await res.json().catch(() => null);
+      const html = data ? (data.contents || '') : await res.text();
+      if (html && html.length > 100) return html;
+    } catch (_) { continue; }
+  }
+  return null;
+}
+
+function extractText(html) {
+  const clean = html
+    .replace(/<script[\s\S]*?<\/script>/gi, '')
+    .replace(/<style[\s\S]*?<\/style>/gi, '')
+    .replace(/<nav[\s\S]*?<\/nav>/gi, '')
+    .replace(/<footer[\s\S]*?<\/footer>/gi, '')
+    .replace(/<header[\s\S]*?<\/header>/gi, '')
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+  return clean.slice(0, 3000);
+}
+
+// ── Gemini API ──
+async function callGemini(url, pageText) {
+  setStatus('Gemini で解析中…');
+  const hasContent = pageText && pageText.length > 100;
+  const prompt = hasContent
+    ? `以下のウェブページの内容を分析して、JSONのみで返してください（マークダウン・コードブロック不要）。
+
+URL: ${url}
+
+ページ内容（抜粋）:
+${pageText}
+
+返すべきJSONの形式（日本語で記述）:
+{
+  "title": "ページの正確なタイトル",
+  "url": "${url}",
+  "description": "1行の概要（80文字以内）",
+  "summary": "4〜6文の詳しい要約（日本語）",
+  "tags": ["タグ1", "タグ2", "タグ3", "タグ4"],
+  "favicon": "サイトの内容を表す絵文字1つ"
+}`
+    : `以下のURLについて推測でJSONのみで返してください（マークダウン不要）。
+
+URL: ${url}
+
+{
+  "title": "推測されるタイトル",
+  "url": "${url}",
+  "description": "URLから推測される概要（日本語）",
+  "summary": "ドメインとパスから推測される内容の説明（日本語・3文）",
+  "tags": ["タグ1", "タグ2", "タグ3"],
+  "favicon": "絵文字1つ"
+}`;
+
+  const res = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${apiKey}`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: { temperature: 0.2, maxOutputTokens: 1024 },
+      }),
+    }
+  );
+
+  if (!res.ok) {
+    const err = await res.json();
+    const msg = err.error?.message || 'Gemini APIエラー';
+    if (msg.includes('API_KEY')) throw new Error('APIキーが無効です。確認してください。');
+    if (msg.includes('quota')) throw new Error('APIの利用制限に達しました（1日1,500件）。');
+    throw new Error(msg);
+  }
+
+  const data = await res.json();
+  const text = data.candidates?.[0]?.content?.parts?.[0]?.text || '';
+  const clean = text.replace(/```json|```/g, '').trim();
+  try {
+    return JSON.parse(clean);
+  } catch (_) {
+    const match = clean.match(/\{[\s\S]+\}/);
+    if (match) return JSON.parse(match[0]);
+    throw new Error('レスポンスの解析に失敗しました。');
+  }
+}
+
+// ── Main ──
+let cards = [];
+
+async function analyze() {
+  const urlVal = document.getElementById('url-input').value.trim();
+  if (!urlVal || !apiKey) return;
+  try { new URL(urlVal); } catch (_) {
+    showError('有効なURL（https://...）を入力してください。'); return;
+  }
+  setLoading(true); hideError();
+  try {
+    const html = await fetchPage(urlVal);
+    const pageText = html ? extractText(html) : null;
+    if (!pageText) setStatus('ページ取得できず。URLから推測します…');
+    const result = await callGemini(urlVal, pageText);
+    cards.unshift(result);
+    renderCards();
+    document.getElementById('url-input').value = '';
+  } catch (e) {
+    showError(e.message || '解析に失敗しました。');
+  } finally {
+    setLoading(false); clearStatus();
+  }
+}
+
+function renderCards() {
+  const container = document.getElementById('results');
+  const header = document.getElementById('results-header');
+  const empty = document.getElementById('empty');
+  container.innerHTML = '';
+  if (cards.length === 0) { header.classList.remove('show'); empty.style.display = 'block'; return; }
+  header.classList.add('show');
+  empty.style.display = 'none';
+  document.getElementById('count').textContent = cards.length;
+  cards.forEach((card, i) => {
+    const el = document.createElement('div');
+    el.className = 'card';
+    el.innerHTML = `
+      <div class="card-top">
+        <span class="card-emoji">${esc(card.favicon || '🔗')}</span>
+        <div class="card-body">
+          <div class="card-title">${esc(card.title || 'タイトル不明')}</div>
+          <a class="card-url" href="${esc(card.url)}" target="_blank" rel="noopener">${esc(card.url)}</a>
+          <div class="card-desc">${esc(card.description || '')}</div>
+        </div>
+        <button class="card-remove" onclick="removeCard(${i})">×</button>
+      </div>
+      ${card.tags?.length ? `<div class="card-tags">${card.tags.map(t => `<span class="tag">#${esc(t)}</span>`).join('')}</div>` : ''}
+      <button class="summary-toggle" onclick="toggleSummary(this)">▼ 要約を見る</button>
+      <div class="card-summary">${esc(card.summary || '')}</div>
+    `;
+    container.appendChild(el);
+  });
+}
+
+function removeCard(i) { cards.splice(i, 1); renderCards(); }
+function toggleSummary(btn) {
+  const s = btn.nextElementSibling;
+  btn.textContent = s.classList.toggle('open') ? '▲ 要約を隠す' : '▼ 要約を見る';
+}
+
+function setLoading(on) {
+  const btn = document.getElementById('analyze-btn');
+  btn.disabled = on;
+  btn.innerHTML = on ? '<span class="spinner"></span>解析中…' : '解析 →';
+  document.getElementById('url-input').disabled = on;
+}
+function setStatus(m) { const e = document.getElementById('status'); e.textContent = '▸ ' + m; e.classList.add('show'); }
+function clearStatus() { const e = document.getElementById('status'); e.textContent = ''; e.classList.remove('show'); }
+function showError(m) { const e = document.getElementById('error-msg'); e.textContent = m; e.classList.add('show'); }
+function hideError() { document.getElementById('error-msg').classList.remove('show'); }
+function esc(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+</script>
+
+</body>
+</html>
